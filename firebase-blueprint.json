@@ -1,0 +1,392 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's personal UI preferences (language, theme, display name). Contains no RBAC privilege fields.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User's verified Google email."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["EN", "HI"],
+          "description": "UI language preference (English or Hindi)."
+        },
+        "darkThemeMode": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"],
+          "description": "App appearance preference."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredLanguage",
+        "darkThemeMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Authoritative RBAC role record mapping a lowercase Google email to ADMIN, OPERATOR, or FARMER.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase Google account email (matches document ID)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Human-readable name for the assigned account."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN", "OPERATOR", "FARMER"],
+          "description": "Locked workspace role for this Google account."
+        },
+        "centerName": {
+          "type": "string",
+          "description": "Assigned collection center name."
+        },
+        "linkedFarmerId": {
+          "type": "string",
+          "description": "Optional linked farmer document ID for FARMER accounts."
+        },
+        "assignedBy": {
+          "type": "string",
+          "description": "Email of the Admin or Operator who assigned this record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of assignment creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of last update."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "centerName",
+        "assignedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Farmer": {
+      "title": "Farmer",
+      "description": "Dairy farmer or milk supplier profile registered in the shared dairy workspace.",
+      "type": "object",
+      "properties": {
+        "farmerCode": {
+          "type": "string",
+          "description": "Unique human/QR-scannable farmer identifier (e.g., FRM-101)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the farmer."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional lowercase Google email linking this farmer to their MilkPulse login (empty string if unlinked)."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number."
+        },
+        "village": {
+          "type": "string",
+          "description": "Village or farm location."
+        },
+        "cattleCount": {
+          "type": "integer",
+          "description": "Number of milking cattle."
+        },
+        "centerName": {
+          "type": "string",
+          "description": "Assigned collection center name."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the farmer is actively supplying milk."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of registration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of last update."
+        }
+      },
+      "required": [
+        "farmerCode",
+        "name",
+        "email",
+        "phone",
+        "village",
+        "cattleCount",
+        "centerName",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MilkCollection": {
+      "title": "MilkCollection",
+      "description": "Recorded milk delivery entry with quantity, lab quality metrics, grade, payout, and denormalized farmerEmail for farmer-scoped queries.",
+      "type": "object",
+      "properties": {
+        "farmerId": {
+          "type": "string",
+          "description": "Document ID of the supplying farmer."
+        },
+        "farmerCode": {
+          "type": "string",
+          "description": "Denormalized farmer code."
+        },
+        "farmerName": {
+          "type": "string",
+          "description": "Denormalized farmer name."
+        },
+        "farmerEmail": {
+          "type": "string",
+          "description": "Denormalized lowercase Google email of the supplying farmer for zero-trust farmer-only queries."
+        },
+        "recordedAtMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds of the milk collection date and time."
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["MORNING", "EVENING"],
+          "description": "Collection shift."
+        },
+        "quantityLiters": {
+          "type": "number",
+          "description": "Volume of milk collected in liters."
+        },
+        "fatPercent": {
+          "type": "number",
+          "description": "Milk fat percentage."
+        },
+        "snfPercent": {
+          "type": "number",
+          "description": "Solids-Not-Fat percentage."
+        },
+        "proteinPercent": {
+          "type": "number",
+          "description": "Milk protein percentage."
+        },
+        "temperatureC": {
+          "type": "number",
+          "description": "Milk sample temperature in Celsius."
+        },
+        "density": {
+          "type": "number",
+          "description": "Specific gravity / density (g/cm3)."
+        },
+        "acidityPercent": {
+          "type": "number",
+          "description": "Titratable acidity percentage."
+        },
+        "phLevel": {
+          "type": "number",
+          "description": "Milk pH level."
+        },
+        "qualityGrade": {
+          "type": "string",
+          "enum": ["A", "B", "C", "REJECT"],
+          "description": "Calculated quality grade."
+        },
+        "qualityScore": {
+          "type": "integer",
+          "description": "Computed quality score from 0 to 100."
+        },
+        "ratePerLiter": {
+          "type": "number",
+          "description": "Calculated payout rate per liter."
+        },
+        "payableAmount": {
+          "type": "number",
+          "description": "Calculated total payout amount."
+        },
+        "centerName": {
+          "type": "string",
+          "description": "Collection center where milk was received."
+        },
+        "vehicleId": {
+          "type": "string",
+          "description": "Transport tanker or route vehicle identifier."
+        },
+        "remarks": {
+          "type": "string",
+          "description": "Operator notes or rejection remarks."
+        },
+        "samplePhotoUri": {
+          "type": "string",
+          "description": "Optional local URI of milk sample photo."
+        },
+        "sensorSource": {
+          "type": "string",
+          "enum": ["MANUAL", "IOT_FLOW_TEMP", "CSV_IMPORT"],
+          "description": "Origin of telemetry reading."
+        },
+        "alertFlags": {
+          "type": "array",
+          "description": "Bounded list of quality or anomaly alert codes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when record was last updated."
+        }
+      },
+      "required": [
+        "farmerId",
+        "farmerCode",
+        "farmerName",
+        "farmerEmail",
+        "recordedAtMillis",
+        "shift",
+        "quantityLiters",
+        "fatPercent",
+        "snfPercent",
+        "proteinPercent",
+        "temperatureC",
+        "density",
+        "acidityPercent",
+        "phLevel",
+        "qualityGrade",
+        "qualityScore",
+        "ratePerLiter",
+        "payableAmount",
+        "centerName",
+        "vehicleId",
+        "remarks",
+        "sensorSource",
+        "alertFlags",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QualityStandards": {
+      "title": "QualityStandards",
+      "description": "Admin-managed dairy quality thresholds and fat/SNF pricing formula.",
+      "type": "object",
+      "properties": {
+        "minFatGradeA": { "type": "number" },
+        "minFatGradeB": { "type": "number" },
+        "minSnfGradeA": { "type": "number" },
+        "minSnfGradeB": { "type": "number" },
+        "maxTempOptimalC": { "type": "number" },
+        "maxTempRejectC": { "type": "number" },
+        "minPh": { "type": "number" },
+        "maxPh": { "type": "number" },
+        "baseRatePerLiter": { "type": "number" },
+        "fatBonusPerPercent": { "type": "number" },
+        "snfBonusPerPercent": { "type": "number" },
+        "currencySymbol": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "minFatGradeA",
+        "minFatGradeB",
+        "minSnfGradeA",
+        "minSnfGradeB",
+        "maxTempOptimalC",
+        "maxTempRejectC",
+        "minPh",
+        "maxPh",
+        "baseRatePerLiter",
+        "fatBonusPerPercent",
+        "snfBonusPerPercent",
+        "currencySymbol",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable history and alert log entry accessible to Admin and Operator staff.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "actorRole": { "type": "string", "enum": ["ADMIN", "OPERATOR", "FARMER"] },
+        "summary": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "ALERT"] },
+        "acknowledged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "action",
+        "actorRole",
+        "summary",
+        "severity",
+        "acknowledged",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only personal UI preferences."
+    },
+    "/role_assignments/{emailId}": {
+      "schema": { "$ref": "#/entities/RoleAssignment" },
+      "description": "Authoritative RBAC role assignments keyed by lowercase Google email."
+    },
+    "/dairy_farmers/{farmerId}": {
+      "schema": { "$ref": "#/entities/Farmer" },
+      "description": "Shared dairy cooperative farmer directory with email-isolated farmer reads."
+    },
+    "/dairy_collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/MilkCollection" },
+      "description": "Shared milk delivery ledger with farmerEmail-isolated farmer reads."
+    },
+    "/dairy_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/QualityStandards" },
+      "description": "Admin-managed quality grading thresholds and pricing formulas."
+    },
+    "/dairy_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Staff-only audit trail and quality alert notifications."
+    }
+  }
+}

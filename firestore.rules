@@ -1,0 +1,409 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() >= 3 &&
+             request.auth.token.email_verified == true;
+    }
+
+    function normalizedEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 120 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- AUTHORITATIVE ZERO-TRUST RBAC HELPERS ---
+    // Bootstrapped Admin uses verified email check (blocks unverified email spoofing).
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && normalizedEmail() == 'karthik24kkd@gmail.com';
+    }
+
+    function roleDocPath() {
+      return /databases/$(database)/documents/role_assignments/$(normalizedEmail());
+    }
+
+    function hasAssignedRole(allowedRoles) {
+      return isVerifiedEmail() &&
+             exists(roleDocPath()) &&
+             get(roleDocPath()).data.role in allowedRoles;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || hasAssignedRole(['ADMIN']);
+    }
+
+    function isOperator() {
+      return hasAssignedRole(['OPERATOR']);
+    }
+
+    function isStaff() {
+      return isBootstrappedAdmin() || hasAssignedRole(['ADMIN', 'OPERATOR']);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+             data.preferredLanguage is string && data.preferredLanguage in ['EN', 'HI'] &&
+             data.darkThemeMode is string && data.darkThemeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoleAssignment(data, emailId) {
+      return data.email is string && data.email == emailId && isValidEmailId(data.email) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role is string && data.role in ['ADMIN', 'OPERATOR', 'FARMER'] &&
+             data.centerName is string && data.centerName.size() >= 1 && data.centerName.size() <= 80 &&
+             (!('linkedFarmerId' in data) || data.linkedFarmerId == null || (data.linkedFarmerId is string && data.linkedFarmerId.size() <= 128)) &&
+             data.assignedBy is string && data.assignedBy.size() >= 3 && data.assignedBy.size() <= 120 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFarmer(data) {
+      return data.farmerCode is string && data.farmerCode.size() >= 2 && data.farmerCode.size() <= 32 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.email is string && data.email.size() <= 120 &&
+             (data.email == '' || isValidEmailId(data.email)) &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.village is string && data.village.size() <= 80 &&
+             data.cattleCount is int && data.cattleCount >= 0 && data.cattleCount <= 5000 &&
+             data.centerName is string && data.centerName.size() >= 1 && data.centerName.size() <= 80 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMilkCollection(data) {
+      return data.farmerId is string && data.farmerId.size() >= 1 && data.farmerId.size() <= 128 &&
+             data.farmerCode is string && data.farmerCode.size() >= 1 && data.farmerCode.size() <= 32 &&
+             data.farmerName is string && data.farmerName.size() >= 1 && data.farmerName.size() <= 80 &&
+             data.farmerEmail is string && data.farmerEmail.size() <= 120 &&
+             (data.farmerEmail == '' || isValidEmailId(data.farmerEmail)) &&
+             data.recordedAtMillis is int && data.recordedAtMillis >= 946684800000 && data.recordedAtMillis <= 4102444800000 &&
+             data.shift is string && data.shift in ['MORNING', 'EVENING'] &&
+             isValidNumber(data.quantityLiters, 0.1, 50000.0) &&
+             isValidNumber(data.fatPercent, 0.0, 20.0) &&
+             isValidNumber(data.snfPercent, 0.0, 20.0) &&
+             isValidNumber(data.proteinPercent, 0.0, 15.0) &&
+             isValidNumber(data.temperatureC, -5.0, 60.0) &&
+             isValidNumber(data.density, 0.95, 1.15) &&
+             isValidNumber(data.acidityPercent, 0.0, 2.0) &&
+             isValidNumber(data.phLevel, 0.0, 14.0) &&
+             data.qualityGrade is string && data.qualityGrade in ['A', 'B', 'C', 'REJECT'] &&
+             data.qualityScore is int && data.qualityScore >= 0 && data.qualityScore <= 100 &&
+             isValidNumber(data.ratePerLiter, 0.0, 500.0) &&
+             isValidNumber(data.payableAmount, 0.0, 10000000.0) &&
+             data.centerName is string && data.centerName.size() >= 1 && data.centerName.size() <= 80 &&
+             data.vehicleId is string && data.vehicleId.size() <= 40 &&
+             data.remarks is string && data.remarks.size() <= 400 &&
+             (!('samplePhotoUri' in data) || data.samplePhotoUri == null || (data.samplePhotoUri is string && data.samplePhotoUri.size() <= 500)) &&
+             data.sensorSource is string && data.sensorSource in ['MANUAL', 'IOT_FLOW_TEMP', 'CSV_IMPORT'] &&
+             data.alertFlags is list && data.alertFlags.size() <= 10 &&
+             (data.alertFlags.size() == 0 || data.alertFlags[0] is string) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidQualityStandards(data) {
+      return isValidNumber(data.minFatGradeA, 0.0, 15.0) &&
+             isValidNumber(data.minFatGradeB, 0.0, 15.0) &&
+             isValidNumber(data.minSnfGradeA, 0.0, 15.0) &&
+             isValidNumber(data.minSnfGradeB, 0.0, 15.0) &&
+             isValidNumber(data.maxTempOptimalC, -5.0, 40.0) &&
+             isValidNumber(data.maxTempRejectC, 0.0, 50.0) &&
+             isValidNumber(data.minPh, 4.0, 9.0) &&
+             isValidNumber(data.maxPh, 4.0, 9.0) &&
+             isValidNumber(data.baseRatePerLiter, 0.0, 500.0) &&
+             isValidNumber(data.fatBonusPerPercent, 0.0, 100.0) &&
+             isValidNumber(data.snfBonusPerPercent, 0.0, 100.0) &&
+             data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 6 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLogEntry(data) {
+      return data.action is string && data.action.size() >= 1 && data.action.size() <= 50 &&
+             data.actorRole is string && data.actorRole in ['ADMIN', 'OPERATOR', 'FARMER'] &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+             data.severity is string && data.severity in ['INFO', 'WARNING', 'ALERT'] &&
+             data.acknowledged is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Personal User UI Preferences (strictly owner-isolated, ZERO RBAC fields)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredLanguage', 'darkThemeMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'preferredLanguage', 'darkThemeMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'preferredLanguage', 'darkThemeMode', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // 2. Authoritative RBAC Role Assignments (keyed by lowercase email)
+    match /role_assignments/{emailId} {
+      allow get: if isVerifiedEmail() && isValidEmailId(emailId) && (
+        emailId == normalizedEmail() ||
+        isAdmin() ||
+        (isOperator() && emailId != 'karthik24kkd@gmail.com' && (resource == null || existing().role == 'FARMER'))
+      );
+      allow list: if isAdmin();
+
+      // Admins can assign any role; Operators can only create FARMER assignments (never escalate)
+      allow create: if isVerifiedEmail() &&
+                       isValidEmailId(emailId) &&
+                       incoming().keys().hasAll([
+                         'email', 'displayName', 'role', 'centerName', 'assignedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'email', 'displayName', 'role', 'centerName', 'linkedFarmerId', 'assignedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoleAssignment(incoming(), emailId) &&
+                       (
+                         isAdmin() ||
+                         (isOperator() && incoming().role == 'FARMER')
+                       );
+
+      // Admins can update any assignment; Operators can only update existing FARMER assignments keeping role == 'FARMER'
+      allow update: if isVerifiedEmail() &&
+                       isValidEmailId(emailId) &&
+                       isValidRoleAssignment(incoming(), emailId) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'role', 'centerName', 'linkedFarmerId', 'assignedBy', 'updatedAt'
+                       ]) &&
+                       (
+                         isAdmin() ||
+                         (isOperator() && existing().role == 'FARMER' && incoming().role == 'FARMER')
+                       );
+
+      allow delete: if isAdmin() && isValidEmailId(emailId);
+    }
+
+    // 3. Shared Dairy Farmers Directory
+    // - Admin & Operator: full read, create, update
+    // - Admin ONLY: delete
+    // - Farmer: can ONLY read/list their own farmer document matching their verified email
+    match /dairy_farmers/{farmerId} {
+      allow get: if isVerifiedEmail() && isValidId(farmerId) && (
+        (existing().email != '' && existing().email == normalizedEmail()) ||
+        isStaff()
+      );
+
+      allow list: if isVerifiedEmail() && (
+        (existing().email != '' && existing().email == normalizedEmail()) ||
+        isStaff()
+      );
+
+      allow create: if isVerifiedEmail() &&
+                       isValidId(farmerId) &&
+                       incoming().keys().hasAll([
+                         'farmerCode', 'name', 'email', 'phone', 'village',
+                         'cattleCount', 'centerName', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'farmerCode', 'name', 'email', 'phone', 'village',
+                         'cattleCount', 'centerName', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFarmer(incoming()) &&
+                       isStaff();
+
+      allow update: if isVerifiedEmail() &&
+                       isValidId(farmerId) &&
+                       isValidFarmer(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'farmerCode', 'name', 'email', 'phone', 'village',
+                         'cattleCount', 'centerName', 'active', 'updatedAt'
+                       ]) &&
+                       isStaff();
+
+      allow delete: if isAdmin() && isValidId(farmerId);
+    }
+
+    // 4. Shared Milk Collections Ledger
+    // - Admin & Operator: full CRUD
+    // - Farmer: read-only, strictly isolated to records where farmerEmail == normalizedEmail()
+    match /dairy_collections/{collectionId} {
+      allow get: if isVerifiedEmail() && isValidId(collectionId) && (
+        (existing().farmerEmail != '' && existing().farmerEmail == normalizedEmail()) ||
+        isStaff()
+      );
+
+      allow list: if isVerifiedEmail() && (
+        (existing().farmerEmail != '' && existing().farmerEmail == normalizedEmail()) ||
+        isStaff()
+      );
+
+      allow create: if isVerifiedEmail() &&
+                       isValidId(collectionId) &&
+                       incoming().keys().hasAll([
+                         'farmerId', 'farmerCode', 'farmerName', 'farmerEmail', 'recordedAtMillis', 'shift',
+                         'quantityLiters', 'fatPercent', 'snfPercent', 'proteinPercent',
+                         'temperatureC', 'density', 'acidityPercent', 'phLevel',
+                         'qualityGrade', 'qualityScore', 'ratePerLiter', 'payableAmount',
+                         'centerName', 'vehicleId', 'remarks', 'sensorSource', 'alertFlags',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'farmerId', 'farmerCode', 'farmerName', 'farmerEmail', 'recordedAtMillis', 'shift',
+                         'quantityLiters', 'fatPercent', 'snfPercent', 'proteinPercent',
+                         'temperatureC', 'density', 'acidityPercent', 'phLevel',
+                         'qualityGrade', 'qualityScore', 'ratePerLiter', 'payableAmount',
+                         'centerName', 'vehicleId', 'remarks', 'samplePhotoUri',
+                         'sensorSource', 'alertFlags', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMilkCollection(incoming()) &&
+                       isStaff();
+
+      allow update: if isVerifiedEmail() &&
+                       isValidId(collectionId) &&
+                       isValidMilkCollection(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'farmerId', 'farmerCode', 'farmerName', 'farmerEmail', 'recordedAtMillis', 'shift',
+                         'quantityLiters', 'fatPercent', 'snfPercent', 'proteinPercent',
+                         'temperatureC', 'density', 'acidityPercent', 'phLevel',
+                         'qualityGrade', 'qualityScore', 'ratePerLiter', 'payableAmount',
+                         'centerName', 'vehicleId', 'remarks', 'samplePhotoUri',
+                         'sensorSource', 'alertFlags', 'updatedAt'
+                       ]) &&
+                       isStaff();
+
+      allow delete: if isStaff() && isValidId(collectionId);
+    }
+
+    // 5. Dairy Quality & Pricing Standards (Read by verified users; Write by ADMIN ONLY)
+    match /dairy_settings/{settingId} {
+      allow get: if isVerifiedEmail() && settingId == 'quality_standards';
+      allow list: if false;
+
+      allow create: if isVerifiedEmail() &&
+                       settingId == 'quality_standards' &&
+                       incoming().keys().hasAll([
+                         'minFatGradeA', 'minFatGradeB', 'minSnfGradeA', 'minSnfGradeB',
+                         'maxTempOptimalC', 'maxTempRejectC', 'minPh', 'maxPh',
+                         'baseRatePerLiter', 'fatBonusPerPercent', 'snfBonusPerPercent',
+                         'currencySymbol', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'minFatGradeA', 'minFatGradeB', 'minSnfGradeA', 'minSnfGradeB',
+                         'maxTempOptimalC', 'maxTempRejectC', 'minPh', 'maxPh',
+                         'baseRatePerLiter', 'fatBonusPerPercent', 'snfBonusPerPercent',
+                         'currencySymbol', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidQualityStandards(incoming()) &&
+                       isAdmin();
+
+      allow update: if isVerifiedEmail() &&
+                       settingId == 'quality_standards' &&
+                       isValidQualityStandards(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'minFatGradeA', 'minFatGradeB', 'minSnfGradeA', 'minSnfGradeB',
+                         'maxTempOptimalC', 'maxTempRejectC', 'minPh', 'maxPh',
+                         'baseRatePerLiter', 'fatBonusPerPercent', 'snfBonusPerPercent',
+                         'currencySymbol', 'updatedAt'
+                       ]) &&
+                       isAdmin();
+
+      allow delete: if isAdmin() && settingId == 'quality_standards';
+    }
+
+    // 6. Staff-Only Audit Logs & Quality Alerts
+    match /dairy_audit_logs/{logId} {
+      allow get: if isStaff() && isValidId(logId);
+      allow list: if isStaff();
+
+      allow create: if isVerifiedEmail() &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'action', 'actorRole', 'summary', 'severity', 'acknowledged', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'action', 'actorRole', 'summary', 'severity', 'acknowledged', 'createdAt'
+                       ]) &&
+                       isValidAuditLogEntry(incoming()) &&
+                       isStaff();
+
+      // Only allow acknowledging alerts; log content & timestamp remain immutable
+      allow update: if isVerifiedEmail() &&
+                       isValidId(logId) &&
+                       isValidAuditLogEntry(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().action == existing().action &&
+                       incoming().actorRole == existing().actorRole &&
+                       incoming().summary == existing().summary &&
+                       incoming().severity == existing().severity &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged']) &&
+                       isStaff();
+
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+  }
+}

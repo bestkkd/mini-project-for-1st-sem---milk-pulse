@@ -1,0 +1,6 @@
+{
+  "name": "MilkPulse",
+  "description": "Real-time milk monitoring, quality grading, collection logging, farmer management, and dairy analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
